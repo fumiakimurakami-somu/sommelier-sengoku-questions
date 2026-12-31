@@ -1,1 +1,94 @@
-{"$schema":"https://json-schema.org/draft/2020-12/schema","properties":{"fields":{"items":{"type":"string"},"type":"array"},"note":{"type":"string"},"questionSetId":{"type":"string"},"questionSetVersion":{"type":"string"},"questions":{"items":{"properties":{"answerIndex":{"minimum":0,"type":"integer"},"choices":{"items":{"type":"string"},"minItems":2,"type":"array"},"difficulty":{"maximum":3,"minimum":1,"type":"integer"},"difficultyLabel":{"type":"string"},"explanation":{"type":"string"},"field":{"type":"string"},"id":{"type":"string"},"question":{"type":"string"},"relatedAbilities":{"items":{"type":"string"},"type":"array"},"version":{"type":"string"}},"required":["id","version","field","difficulty","question","choices","answerIndex","explanation","relatedAbilities"],"type":"object"},"minItems":5,"type":"array"},"schemaVersion":{"type":"string"},"title":{"type":"string"}},"required":["schemaVersion","questionSetId","questionSetVersion","questions"],"title":"Sommelier Sengoku Question Set","type":"object"}
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "fields": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "note": {
+      "type": "string"
+    },
+    "questionSetId": {
+      "type": "string"
+    },
+    "questionSetVersion": {
+      "type": "string"
+    },
+    "questions": {
+      "items": {
+        "properties": {
+          "answerIndex": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "choices": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 2,
+            "type": "array"
+          },
+          "difficulty": {
+            "maximum": 5,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "difficultyLabel": {
+            "type": "string"
+          },
+          "explanation": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "relatedAbilities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "field",
+          "difficulty",
+          "question",
+          "choices",
+          "answerIndex",
+          "explanation",
+          "relatedAbilities"
+        ],
+        "type": "object"
+      },
+      "minItems": 5,
+      "type": "array"
+    },
+    "schemaVersion": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "questionSetId",
+    "questionSetVersion",
+    "questions"
+  ],
+  "title": "Sommelier Sengoku Question Set",
+  "type": "object"
+}
