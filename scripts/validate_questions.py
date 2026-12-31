@@ -1,102 +1,109 @@
-#!/usr/bin/env python3
-"""Validate question sets: schema, duplicates, and secret-pattern scan.
-
-Anonymous fictional questions only. Fails (exit 1) on any problem so
-GitHub Actions blocks merging a bad question set.
-"""
+"""Validate public question sets without logging input values."""
+import argparse
 import json
-import re
-import sys
 from pathlib import Path
+import re
+import subprocess
+import sys
+import unicodedata
 
-ROOT = Path(__file__).resolve().parent.parent
-SECRET_PATTERNS = [
-    r"password", r"secret", r"api[_-]?key", r"access[_-]?token",
-    r"BEGIN [A-Z ]*PRIVATE KEY", r"github_pat_", r"ghp_[A-Za-z0-9]{20,}",
-    r"[\w.+-]+@[\w-]+\.[\w.]+",  # email addresses
-]
-REQUIRED_QUESTION_FIELDS = [
-    "id", "version", "field", "difficulty", "question",
-    "choices", "answerIndex", "explanation", "relatedAbilities",
-]
+from jsonschema import Draft202012Validator
+
+ROOT = Path(__file__).resolve().parents[1]
+FIELDS = {"財務", "資本政策", "M&A", "経営戦略", "交渉"}
+PATTERNS = {
+    "メール": r"[\w.+%-]{1,128}@[\w.-]+\.[a-z]{2,}",
+    "電話": r"(?<!\d)(?:0|\+81[- ]?(?:\(0\))?)[- (]*[1-9]\d{0,3}[- )]*\d{1,4}[- ]?\d{4}(?!\d)",
+    "認証情報": (r"(?:api[_ -]?key|password|secret|access[_ -]?token|bearer)"
+                 r"[\s:=]+[^\s]+|(?:sk-|gh[pousr]_|github_pat_|AIza|AKIA|ASIA|xox[baprs]-)"
+                 r"[\w-]{12,}|-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+}
 
 
-def fail(errors, msg):
-    errors.append(msg)
+def require(condition, message):
+    if not condition:
+        print("NG:", message, file=sys.stderr)
+        raise SystemExit(1)
 
 
-def main():
-    errors = []
-    latest_path = ROOT / "latest.json"
-    if not latest_path.exists():
-        print("ERROR: latest.json not found")
-        return 1
-    latest = json.loads(latest_path.read_text(encoding="utf-8"))
-    for key in ("questionSetId", "questionSetVersion", "questionsUrl"):
-        if not latest.get(key):
-            fail(errors, f"latest.json missing {key}")
+def unique_object(pairs):
+    obj = dict(pairs)
+    require(len(obj) == len(pairs), "JSONキー重複")
+    return obj
 
-    question_files = sorted((ROOT / "questions").glob("questions-*.json"))
-    if not question_files:
-        fail(errors, "no question set files under questions/")
 
-    seen_ids = {}
-    seen_questions = {}
-    versions = set()
-    for path in question_files:
-        text = path.read_text(encoding="utf-8")
-        for pat in SECRET_PATTERNS:
-            if re.search(pat, text, re.IGNORECASE):
-                fail(errors, f"{path.name}: secret-like pattern matched: {pat}")
-        try:
-            data = json.loads(text)
-        except json.JSONDecodeError as e:
-            fail(errors, f"{path.name}: invalid JSON: {e}")
-            continue
-        for key in ("schemaVersion", "questionSetId", "questionSetVersion", "questions"):
-            if key not in data:
-                fail(errors, f"{path.name}: missing {key}")
-        version = data.get("questionSetVersion")
-        versions.add(version)
-        if version and f"questions-{version}.json" != path.name:
-            fail(errors, f"{path.name}: filename does not match version {version}")
-        questions = data.get("questions", [])
-        if len(questions) < 5:
-            fail(errors, f"{path.name}: fewer than 5 questions")
-        for q in questions:
-            for f in REQUIRED_QUESTION_FIELDS:
-                if f not in q:
-                    fail(errors, f"{path.name}: question {q.get('id')} missing {f}")
-            choices = q.get("choices", [])
-            if len(choices) < 2:
-                fail(errors, f"{path.name}: question {q.get('id')} has <2 choices")
-            ai = q.get("answerIndex")
-            if not isinstance(ai, int) or not (0 <= ai < len(choices)):
-                fail(errors, f"{path.name}: question {q.get('id')} answerIndex out of range")
-            qid = q.get("id")
-            if qid in seen_ids and seen_ids[qid] != path.name:
-                # Same id across versions is allowed only if text is identical;
-                # flag differing text as a duplicate/conflict.
-                if seen_questions.get(qid) != q.get("question"):
-                    fail(errors, f"duplicate id {qid} with different text in {path.name}")
-            seen_ids[qid] = path.name
-            seen_questions[qid] = q.get("question")
+def scan(value, location):
+    if isinstance(value, dict):
+        for key, item in value.items():
+            scan(key, location)
+            if re.fullmatch(r"api[_ -]?key|password|secret|access[_ -]?token", key, re.I):
+                require(False, location + " 認証情報の疑い")
+            scan(item, location)
+    elif isinstance(value, list):
+        for index, item in enumerate(value, 1):
+            scan(item, f"{location}[{index}]")
+    elif isinstance(value, str):
+        normalized = unicodedata.normalize("NFKC", value)
+        for kind, pattern in PATTERNS.items():
+            require(not re.search(pattern, normalized, re.I), f"{location} {kind}の疑い")
 
-    if latest.get("questionSetVersion") not in versions:
-        fail(errors, "latest.json version has no matching question set file")
-    target = ROOT / latest.get("questionsUrl", "")
-    if not target.exists():
-        fail(errors, f"latest.json questionsUrl not found: {latest.get('questionsUrl')}")
 
-    if errors:
-        print("VALIDATION FAILED")
-        for e in errors:
-            print(" -", e)
-        return 1
-    print(f"VALIDATION OK: {len(question_files)} question set(s), "
-          f"latest={latest.get('questionSetVersion')}")
-    return 0
+def invalid_constant(_):
+    raise ValueError()
+
+
+def read_json(path, label):
+    require(path.is_file() and not path.is_symlink(), label + " ファイル不正")
+    data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object,
+                      parse_constant=invalid_constant)
+    scan(data, label)
+    return data
+
+
+def validate(base):
+    require(not (ROOT / "questions").is_symlink(), "問題ディレクトリ不正")
+    diff = subprocess.run(
+        ["git", "diff", "--quiet", "--no-renames", "--diff-filter=MDT", base,
+         "--", "questions/*.json"], cwd=ROOT, stderr=subprocess.DEVNULL)
+    require(diff.returncode == 0, "過去版の変更・削除、または比較元の取得失敗")
+    schema = read_json(ROOT / "schema/question-set.schema.json", "Schema")
+    Draft202012Validator.check_schema(schema)
+    validator = Draft202012Validator(schema)
+    latest = read_json(ROOT / "latest.json", "latest")
+    require(latest.get("manifestType") == "question_set_latest", "manifestType不正")
+    found = False
+    for index, path in enumerate(sorted((ROOT / "questions").rglob("*.json")), 1):
+        label = f"問題セット#{index}"
+        data = read_json(path, label)
+        require(validator.is_valid(data), label + " Schema不適合")
+        version = data["questionSetVersion"]
+        require(version and path == ROOT / "questions" / f"questions-{version}.json",
+                label + " 版とファイル名が不一致")
+        questions = data["questions"]
+        require(len(data["fields"]) == 5 and set(data["fields"]) == FIELDS
+                and {q["field"] for q in questions} == FIELDS, label + " 5分野不一致")
+        ids = set()
+        for number, question in enumerate(questions, 1):
+            item = f"{label} 第{number}問"
+            key = question["id"].strip()
+            require(key and key not in ids, item + " ID空欄・重複")
+            ids.add(key)
+            require(0 <= question["answerIndex"] < len(question["choices"]),
+                    item + " 正解番号範囲外")
+        if latest.get("questionsUrl") == path.relative_to(ROOT).as_posix():
+            found = True
+            for key in ("questionSetId", "questionSetVersion", "schemaVersion"):
+                require(data[key] and latest.get(key) == data[key], "latest不一致 " + key)
+        print(f"OK {label} {len(ids)}問")
+    require(found, "latest参照先不正")
+    print("OK latest")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--base", default="origin/main")
+    try:
+        validate(parser.parse_args().base)
+    except Exception:
+        # Parser and schema exceptions can contain raw data.
+        sys.exit("NG: JSON形式・必須項目・スキーマ・実行環境を確認してください")
