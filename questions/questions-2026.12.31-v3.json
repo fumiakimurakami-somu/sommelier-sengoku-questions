@@ -3,6 +3,13 @@
   "questionSetId": "sommelier-sengoku-mvp",
   "questionSetVersion": "2026.12.31-v3",
   "title": "ソムリエ戦国経営塾 165問版",
+  "fields": [
+    "財務",
+    "資本政策",
+    "M&A",
+    "経営戦略",
+    "交渉"
+  ],
   "questions": [
     {
       "answerIndex": 1,
