@@ -1,2 +1,42 @@
-# sommelier-sengoku-questions
-Anonymous fictional management-learning question sets for Sommelier Sengoku game
+# ソムリエ戦国経営塾｜外部問題配信
+
+戦国風経営学習ゲームへ、匿名化した架空問題のみを外部配信するための公開リポジトリです。
+実在企業・個人の情報、財務原本、顧客情報、認証情報は含みません。
+
+## 配置構成
+
+```
+<repo>/
+  .nojekyll
+  latest.json
+  questions/
+    questions-2026.12.31-mvp1.json   # 過去版（不変・保持）
+    questions-2026.12.31-mvp2.json   # 現行版（不変）
+    questions-YYYY.MM.DD-vN.json      # 今後の追加版
+  schema/
+    question-set.schema.json
+```
+
+## latest.json の役割
+
+- 現行版へのポインタのみを持ちます（問題本体は入れません）。
+- 更新時は「新しい版付きファイルを追加 → latest.json の questionSetVersion / questionsUrl を差し替え」の順です。
+- 切り戻しは latest.json を旧版へ戻すだけです。版付きファイルは削除・上書きしません。
+
+## ゲームからの取得とCORS
+
+- ゲームは起動時に latest.json を取得し、questionsUrl の版付きJSONを取得・検証します。取得・検証に失敗した場合は、ゲーム同梱問題へ自動で切り替わります。
+- GitHub Pages は `Access-Control-Allow-Origin: *` を返すため、別オリジンの公開ゲームから取得できます。
+- CORSは認証ではありません。公開JSONは正解・解説を含め誰でも読める前提とし、匿名化した架空問題のみを置きます。
+
+## 既存資産の保持
+
+- ゲーム同梱の mvp1（フォールバック）と mvp2（現行版）、過去版アーカイブ、切り戻しUIはそのまま保持します。
+- 外部配信へ移行しても、同梱フォールバックは削除しません。
+
+## 将来の自動登録
+
+1. 問題JSONを生成し、スキーマ検証を通します。
+2. 書き込み経路は認証付きに限定します。書き込みトークンはゲーム側に置きません。
+3. コミットで Pages が自動公開され、ゲームは次回起動時に latest.json 経由で新版を取得します。
+4. 登録時は版付きファイルを新規追加し、latest.json の更新は最後に行います（途中失敗でも旧版が生き続けます）。
